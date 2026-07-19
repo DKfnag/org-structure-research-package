@@ -65,12 +65,14 @@ Orchestrate end-to-end research of a company's organizational structure for B2B 
 | Battle card generation | `render_battlecard.py`, LLM synthesis | One-pager sales battle card + power map |
 | IT system detection | **`detect_it_systems.py`**（本 skill 自带） | 自动检出 ERP/MES/MOM/WMS/SCADA/QMS/OA + 集成机会 |
 | Power map | **`render_powermap.py`**（本 skill 自带） | Mermaid 四色组织图 + ASCII 兜底 |
+| 拜访路线规划 | **`plan_route.py`**（本 skill 自带） | TSP 多客户最优访问顺序 + 总距离（haversine 直线） |
+| 地图标记同步 | **`sync_to_amap.py`**（本 skill 自带） | 桥接高德 amap-gui CLI：画驾车路线 / 客户分布 / WIA 导入 |
 
 ---
 
 ## Built-in Scripts（本 skill 自带，优先调用）
 
-`scripts/` 下自带 4 个 Python 脚本——**机械活交给脚本，判断交给 LLM**。研究过程中优先调用，保证一致性、可追溯、可 diff。纯标准库，零第三方依赖。
+`scripts/` 下自带 6 个 Python 脚本——**机械活交给脚本，判断交给 LLM**。研究过程中优先调用，保证一致性、可追溯、可 diff。纯标准库，零第三方依赖；`sync_to_amap.py` 额外调用本地 amap-gui CLI（不引 Python 第三方包）。
 
 ### `case_schema.py` — 数据契约（被其他脚本共享）
 所有中间结果（公司/部门/人员/系统/温度/信源）落到统一的 `Case` 结构。每个 phase 往 Case 里 append 一类数据，最后由 render 脚本统一读取渲染。无需命令行调用，是数据形状约定。
@@ -92,6 +94,23 @@ python3 scripts/render_battlecard.py --case case.json --extras extras.json --dat
 读人员 + 汇报边 + 温度，输出 Mermaid（D/T/B/U 四色，可渲染成图）+ ASCII 兜底。
 ```bash
 python3 scripts/render_powermap.py --people people.json --edges edges.json --company "双环传动" --format both --output powermap.md
+```
+
+### `plan_route.py` — 多客户拜访路线排序（TSP）
+读 N 个客户（含坐标），haversine 直线距离 + 暴力(N≤8)/最近邻+2-opt(N>8) 求最优访问顺序，输出 ordered_clients + total_distance_km + legs。城市内直线距离与驾车距离高度相关，排序够准；真实驾车路线由 sync_to_amap 调高德呈现。
+```bash
+python3 scripts/plan_route.py --input clients.json --output route_plan.json
+# clients.json: {"start":{name,location}, "clients":[{name,location},...]}
+# 输出含 ordered_clients / total_distance_km / legs，直接作为 sync_to_amap --mode route 的输入
+```
+
+### `sync_to_amap.py` — 高德 amap-gui CLI 桥接
+把路线/客户同步到本地 amap-gui 地图容器或手机端地图小程序。三模式：`route`（画驾车路线，需 amap-gui start）、`markers`（聚焦显示客户分布，需 amap-gui start）、`wia-csv`（生成手机端地图小程序批量导入 CSV，纯本地）。
+```bash
+amap-gui start  # 先启动地图容器（route/markers 模式必需）
+python3 scripts/sync_to_amap.py --mode route --input route_plan.json
+python3 scripts/sync_to_amap.py --mode markers --input case.json
+python3 scripts/sync_to_amap.py --mode wia-csv --input case.json --output customers.csv  # → wia.amap.com 批量导入
 ```
 
 ---
@@ -309,9 +328,45 @@ Verified speed: 3 real-world tests, average 16 minutes.
 
 ---
 
+## 拜访路线规划（高德地图对接）
+
+调研产出客户后，外勤执行前：把明天要拜访的客户排最优顺序、电脑画线、手机打卡。
+
+### 前置：安装 amap-gui + 申请高德 key
+
+1. `npm install -g @amap-lbs/amap-gui`（需 Node.js）
+2. 注册高德开放平台 + **个人认证**（未认证 API 配额 = 0）→ https://lbs.amap.com/dev/id/
+3. 控制台创建应用 → 申请 **Web端(JS API)** key + 安全密钥
+4. 配环境变量：`AMAP_KEY` / `AMAP_SECURITY_KEY`
+5. `amap-gui start` 启动本地地图容器（route/markers 模式必需；wia-csv 不需要）
+
+### 流程（电脑规划 + 手机外勤两条腿）
+
+**自动排序（优先）**：把要拜访的客户坐标交给 plan_route 求 TSP 最优顺序：
+```bash
+python3 scripts/plan_route.py --input clients.json --output route_plan.json
+# 输出含 ordered_clients / total_distance_km / legs，直接作为 sync_to_amap --mode route 的输入
+```
+
+**电脑端画线**：amap-gui 地图容器画出明天驾车路线 + 客户分布：
+```bash
+amap-gui start && python3 scripts/sync_to_amap.py --mode route --input route_plan.json
+python3 scripts/sync_to_amap.py --mode markers --input case.json
+```
+
+**手机端打卡**：生成 WIA 批量导入 CSV → 手动上传 wia.amap.com → 手机高德 App 看客户 / 规划拜访 / 打卡 / 轨迹：
+```bash
+python3 scripts/sync_to_amap.py --mode wia-csv --input case.json --output customers.csv
+# → 浏览器开 wia.amap.com → 批量导入 customers.csv
+```
+
+> ⚠️ 高德路径规划（CLI/API）**不自动排最优顺序**——必须先 plan_route 排序再喂给 amap-gui（waypoints 用 `+` 分隔，最多 16，仅 driving）。WIA 未开放批量 API，手机端同步只能"脚本生成 CSV + 手动上传"。城市内 haversine 直线排序够准，真实驾车路线由 amap-gui route 呈现。
+
+---
+
 ## Data Model Conventions
 
-- **Company**: name, legal_name, headcount_estimate, funding_stage, product_lines, careers_url, about_url, digital_maturity.
+- **Company**: name, legal_name, headcount_estimate, funding_stage, product_lines, careers_url, about_url, digital_maturity, address, location ({"lng","lat"} 高德 GCJ02 坐标).
 - **Department**: name, inferred_from (job_listings | titles | about_page), key_lead_name.
 - **Person**: name, title, department, decision_role (D/T/B/U), decision_temperature (1-10), linkedin_url, twitter_handle, github_handle, profile_summary.
 - **IT System**: type (ERP/MES/WMS/OA), name, confidence, integration_opportunity.

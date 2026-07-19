@@ -105,3 +105,28 @@ def test_it_system_accepts_every_detector_output_key():
     valid_keys = {f.name for f in _dc.fields(ITSystem)}
     bad = out_keys - valid_keys
     assert not bad, f"detect 输出但 ITSystem 拒收的 key: {bad}"
+
+
+def test_company_accepts_address_and_location():
+    """Company 接受 address + location 字段（高德对接：地理编码与可视化用）。"""
+    c = Company(name="双环传动", address="浙江省杭州市西湖区",
+                location={"lng": 120.15, "lat": 30.28})
+    assert c.address == "浙江省杭州市西湖区"
+    assert c.location == {"lng": 120.15, "lat": 30.28}
+
+
+def test_company_address_location_roundtrip_through_case():
+    """Case.from_dict → to_dict，address/location 不丢。"""
+    data = {"company": {"name": "双环传动",
+                        "address": "浙江省杭州市西湖区",
+                        "location": {"lng": 120.1, "lat": 30.2}}}
+    out = Case.from_dict(data).to_dict()
+    assert out["company"]["address"] == "浙江省杭州市西湖区"
+    assert out["company"]["location"] == {"lng": 120.1, "lat": 30.2}
+
+
+def test_company_address_location_optional_backward_compatible():
+    """旧 Case 数据（无 address/location）仍能构造，新字段默认 None。"""
+    c = Company(name="老客户")
+    assert c.address is None
+    assert c.location is None

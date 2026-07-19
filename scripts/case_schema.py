@@ -32,6 +32,8 @@ class Company:
     careers_url: Optional[str] = None
     about_url: Optional[str] = None
     digital_maturity: Optional[str] = None  # low / medium / high
+    address: Optional[str] = None          # 中文地址串，如 "浙江省杭州市西湖区..."
+    location: Optional[dict] = None        # {"lng": float, "lat": float} 高德 GCJ02 坐标
 
 
 @dataclass
