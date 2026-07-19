@@ -93,18 +93,32 @@ def compute_center(locs: List[dict]) -> Optional[Tuple[float, float]]:
     return sum(l["lng"] for l in locs) / n, sum(l["lat"] for l in locs) / n
 
 
+WIA_COLUMNS = ["名称", "*经度", "*纬度", "*地址", "颜色", "图标(外轮廓)",
+               "图标(填充物)", "描述", "文件夹"]
+
+
 def build_wia_csv(clients: List[dict]) -> str:
     """生成高德地图小程序(WIA)批量导入 CSV。
 
-    字段以 wia.amap.com 模板为准（阶段 0 下载确认后对齐）；此处用最小通用集。
+    字段对齐 wia.amap.com 官方模板（9 列）：名称/经度/纬度/地址 为核心，
+    颜色/图标/描述/文件夹 可选（client dict 的 color/description/folder 可选填）。
     """
     out = io.StringIO()
     writer = csv.writer(out, lineterminator="\n")
-    writer.writerow(["名称", "地址", "经度", "纬度"])
+    writer.writerow(WIA_COLUMNS)
     for c in clients:
         loc = c.get("location") or {}
-        writer.writerow([c.get("name", ""), c.get("address", ""),
-                         loc.get("lng", ""), loc.get("lat", "")])
+        writer.writerow([
+            c.get("name", ""),
+            loc.get("lng", ""),
+            loc.get("lat", ""),
+            c.get("address", ""),
+            c.get("color", ""),
+            "",                              # 图标(外轮廓) 留默认
+            "",                              # 图标(填充物) 留默认
+            c.get("description", ""),
+            c.get("folder", ""),
+        ])
     return out.getvalue()
 
 

@@ -154,6 +154,15 @@ def test_build_wia_csv_includes_coordinates():
     assert "120.5" in csv_text and "30.5" in csv_text
 
 
+def test_build_wia_csv_uses_official_wia_columns():
+    """字段对齐 wia.amap.com 官方模板 9 列。"""
+    from scripts.sync_to_amap import WIA_COLUMNS
+    csv_text = build_wia_csv([{"name": "X", "location": {"lng": 1, "lat": 2}, "address": "a"}])
+    header = csv_text.strip().split("\n")[0]
+    assert header.split(",") == WIA_COLUMNS
+    assert WIA_COLUMNS[0] == "名称" and WIA_COLUMNS[1] == "*经度"
+
+
 # --- 独立运行（subprocess，仿 test_render_battlecard 惯例）--------------------
 def test_script_runs_standalone_via_command_line():
     root = Path(__file__).resolve().parent.parent
