@@ -163,6 +163,35 @@ def test_build_wia_csv_uses_official_wia_columns():
     assert WIA_COLUMNS[0] == "名称" and WIA_COLUMNS[1] == "*经度"
 
 
+def test_wia_csv_open_flag_launches_browser(tmp_path, monkeypatch):
+    """--open 生成 CSV 后自动开浏览器到 wia.amap.com。"""
+    import scripts.sync_to_amap as m
+    opened = []
+    monkeypatch.setattr(m.webbrowser, "open", lambda url: opened.append(url))
+    clients_json = tmp_path / "c.json"
+    clients_json.write_text(
+        '{"clients":[{"name":"X","location":{"lng":1,"lat":2},"address":"a"}]}',
+        encoding="utf-8")
+    out = tmp_path / "out.csv"
+    rc = m.main(["--input", str(clients_json), "--mode", "wia-csv",
+                 "--output", str(out), "--open"])
+    assert rc == 0
+    assert opened and "wia.amap.com" in opened[0]
+    assert out.exists()
+
+
+def test_wia_csv_without_open_does_not_launch_browser(tmp_path, monkeypatch):
+    """不带 --open 不开浏览器。"""
+    import scripts.sync_to_amap as m
+    opened = []
+    monkeypatch.setattr(m.webbrowser, "open", lambda url: opened.append(url))
+    clients_json = tmp_path / "c.json"
+    clients_json.write_text('{"clients":[{"name":"X","location":{"lng":1,"lat":2}}]}', encoding="utf-8")
+    out = tmp_path / "out.csv"
+    m.main(["--input", str(clients_json), "--mode", "wia-csv", "--output", str(out)])
+    assert not opened
+
+
 # --- 独立运行（subprocess，仿 test_render_battlecard 惯例）--------------------
 def test_script_runs_standalone_via_command_line():
     root = Path(__file__).resolve().parent.parent

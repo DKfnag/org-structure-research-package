@@ -17,6 +17,7 @@ import re
 import shutil
 import subprocess
 import sys
+import webbrowser
 from pathlib import Path
 from typing import List, Optional, Tuple
 
@@ -93,6 +94,17 @@ def compute_center(locs: List[dict]) -> Optional[Tuple[float, float]]:
     return sum(l["lng"] for l in locs) / n, sum(l["lat"] for l in locs) / n
 
 
+WIA_IMPORT_URL = "https://wia.amap.com"  # 登录后点「批量导入」上传 CSV
+
+
+def _open_wia_import() -> None:
+    """开浏览器到 WIA 批量导入页（--open 时调）。无头环境开不了不致命。"""
+    try:
+        webbrowser.open(WIA_IMPORT_URL)
+    except Exception:
+        pass
+
+
 WIA_COLUMNS = ["名称", "*经度", "*纬度", "*地址", "颜色", "图标(外轮廓)",
                "图标(填充物)", "描述", "文件夹"]
 
@@ -143,6 +155,8 @@ def main(argv=None) -> int:
     parser.add_argument("--start-lng", type=float)
     parser.add_argument("--start-lat", type=float)
     parser.add_argument("--output", help="wia-csv 输出文件；省略则 stdout")
+    parser.add_argument("--open", action="store_true",
+                        help="wia-csv 生成后自动开浏览器到 wia.amap.com 批量导入页")
     args = parser.parse_args(argv)
 
     data = json.loads(Path(args.input).read_text(encoding="utf-8"))
@@ -151,6 +165,10 @@ def main(argv=None) -> int:
         csv_text = build_wia_csv(_load_clients(data))
         if args.output:
             Path(args.output).write_text(csv_text, encoding="utf-8-sig")  # BOM 便于 Excel
+            print(f"✅ 已生成 {args.output}")
+            if args.open:
+                _open_wia_import()
+                print(f"   已打开 {WIA_IMPORT_URL} → 登录后点「批量导入」上传 {Path(args.output).name}")
         else:
             print(csv_text)
         return 0
