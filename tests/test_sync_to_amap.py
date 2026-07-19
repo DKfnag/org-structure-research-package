@@ -31,9 +31,9 @@ def test_call_amap_parses_json_and_forwards_args():
         captured["kw"] = kw
         return _FakeResult('{"success": true, "data": {"x": 1}}')
 
-    out = call_amap("amap-gui", ["route", "--from", "A"], runner=fake_runner)
+    out = call_amap("fake-amap-cli", ["route", "--from", "A"], runner=fake_runner)
     assert out == {"success": True, "data": {"x": 1}}
-    assert captured["cmd"] == ["amap-gui", "route", "--from", "A"]
+    assert captured["cmd"] == ["fake-amap-cli", "route", "--from", "A"]
     assert captured["kw"]["capture_output"] is True
     assert captured["kw"]["text"] is True
     assert captured["kw"]["encoding"] == "utf-8"
@@ -44,7 +44,7 @@ def test_call_amap_raises_on_nonzero_exit():
         return _FakeResult("", returncode=1, stderr="boom")
 
     with pytest.raises(RuntimeError, match="boom"):
-        call_amap("amap-gui", ["x"], runner=fake_runner)
+        call_amap("fake-amap-cli", ["x"], runner=fake_runner)
 
 
 def test_call_amap_raises_on_invalid_json():
@@ -52,7 +52,7 @@ def test_call_amap_raises_on_invalid_json():
         return _FakeResult("not json")
 
     with pytest.raises(RuntimeError):
-        call_amap("amap-gui", ["x"], runner=fake_runner)
+        call_amap("fake-amap-cli", ["x"], runner=fake_runner)
 
 
 # --- build_route_args（waypoints + 拼接 + 16 上限）---------------------------
@@ -60,7 +60,11 @@ def _client(name, lng, lat):
     return {"name": name, "location": {"lng": lng, "lat": lat}}
 
 
-def test_build_route_args_with_start_joins_waypoints_with_plus():
+def test_build_route_args_with_start_uses_place_names_comma_separated():
+    """waypoints 用客户名（地名）+ 逗号分隔；from/to 仍用坐标（精确）。
+
+    amap-gui --waypoints 实测只支持地名 POI 搜索，不支持坐标。
+    """
     route_plan = {"ordered_clients": [_client("A", 120.0, 30.0),
                                       _client("B", 120.1, 30.0),
                                       _client("C", 120.2, 30.0)]}
@@ -68,11 +72,30 @@ def test_build_route_args_with_start_joins_waypoints_with_plus():
                             start={"name": "公司", "location": {"lng": 119.9, "lat": 30.0}})
     assert args[0] == "route"
     assert "--type" in args and args[args.index("--type") + 1] == "driving"
-    assert "--from" in args and "119.9" in args[args.index("--from") + 1]
-    # 最后一个客户作 --to，前两个作 waypoints（+ 分隔）
-    assert "--to" in args and "120.2" in args[args.index("--to") + 1]
+    assert "--from" in args and "119.9" in args[args.index("--from") + 1]   # from 用坐标
+    assert "--to" in args and "120.2" in args[args.index("--to") + 1]       # to 用坐标
+    # waypoints 用客户名（地名），逗号分隔
     wp = args[args.index("--waypoints") + 1]
-    assert wp == "120.0,30.0+120.1,30.0"
+    assert wp == "A,B"
+
+
+def test_build_route_args_strips_paren_suffix_from_waypoint_name():
+    """客户名 '(杭州)' 这类括号后缀要去掉，避免干扰 POI 搜索。"""
+    route_plan = {"ordered_clients": [
+        {"name": "双环传动(杭州)", "location": {"lng": 120.15, "lat": 30.28}},
+        {"name": "汇川技术（苏州）", "location": {"lng": 120.72, "lat": 31.32}},
+    ]}
+    args = build_route_args(route_plan)
+    # 只 2 客户：from=A, to=B，无 waypoints
+    assert "--waypoints" not in args
+    # 验证 _wp_term 去括号（通过 3 客户场景）
+    route_plan3 = {"ordered_clients": [
+        {"name": "双环传动(杭州)", "location": {"lng": 120.1, "lat": 30.0}},
+        {"name": "汇川技术（苏州）", "location": {"lng": 120.2, "lat": 30.0}},
+        {"name": "黑湖科技(上海)", "location": {"lng": 120.3, "lat": 30.0}},
+    ]}
+    wp = build_route_args(route_plan3)[build_route_args(route_plan3).index("--waypoints") + 1]
+    assert wp == "汇川技术"  # middle 只有汇川（from=双环, to=黑湖）
 
 
 def test_build_route_args_without_start_uses_first_client_as_from():
@@ -91,7 +114,7 @@ def test_build_route_args_caps_waypoints_at_max():
     route_plan = {"ordered_clients": clients}
     args = build_route_args(route_plan)
     wp = args[args.index("--waypoints") + 1]
-    assert wp.count("+") == WAYPOINTS_MAX - 1, f"截断后应正好 {WAYPOINTS_MAX} 个点"
+    assert wp.count(",") == WAYPOINTS_MAX - 1, f"逗号分隔，截断后应正好 {WAYPOINTS_MAX} 个点"
 
 
 # --- compute_center（几何中心，简单平均）-------------------------------------

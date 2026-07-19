@@ -366,7 +366,7 @@ python3 scripts/sync_to_amap.py --mode wia-csv --input case.json --output custom
 # → 浏览器开 wia.amap.com → 批量导入 customers.csv
 ```
 
-> ⚠️ 高德路径规划（CLI/API）**不自动排最优顺序**——必须先 plan_route 排序再喂给 amap-gui（waypoints 用 `+` 分隔，最多 16，仅 driving）。WIA 未开放批量 API，手机端同步只能"脚本生成 CSV + 手动上传"。城市内 haversine 直线排序够准，真实驾车路线由 amap-gui route 呈现。
+> ⚠️ 高德路径规划（CLI/API）**不自动排最优顺序**——必须先 plan_route 排序再喂给 amap-gui。waypoints 实测**只支持地名（POI 关键词）逗号分隔，不支持坐标**（传坐标会被当搜索词模糊匹配到无关 POI）；最多 16，仅 driving。WIA 未开放批量 API，手机端同步只能"脚本生成 CSV + 手动上传"。城市内 haversine 直线排序够准，真实驾车路线由 amap-gui route 呈现。
 
 ---
 

@@ -13,6 +13,8 @@ import argparse
 import csv
 import io
 import json
+import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -23,8 +25,10 @@ WAYPOINTS_MAX = 16  # amap-gui route --waypoints 上限（仅 driving）
 
 # --- CLI 调用封装 ------------------------------------------------------------
 def call_amap(amap_cli: str, args: List[str], runner=subprocess.run) -> dict:
-    """调 amap-gui CLI，解析 JSON 返回。runner 可注入便于测试（不依赖真容器）。"""
-    result = runner([amap_cli, *args], capture_output=True, text=True, encoding="utf-8")
+    """调 amap-gui CLI，解析 JSON 返回。shutil.which 让 'amap-gui' 在 Windows
+    自动解析到 amap-gui.cmd（subprocess 默认不查 .cmd 扩展名）。runner 可注入便于测试。"""
+    resolved = shutil.which(amap_cli) or amap_cli
+    result = runner([resolved, *args], capture_output=True, text=True, encoding="utf-8")
     if result.returncode != 0:
         raise RuntimeError(
             f"amap-gui 调用失败 (exit {result.returncode}): {result.stderr}")
@@ -37,6 +41,19 @@ def call_amap(amap_cli: str, args: List[str], runner=subprocess.run) -> dict:
 # --- 纯函数：参数构造 / 几何 / CSV -------------------------------------------
 def _fmt_loc(loc: dict) -> str:
     return f"{loc['lng']},{loc['lat']}"
+
+
+def _wp_term(c: dict) -> str:
+    """waypoints 搜索词。
+
+    amap-gui --waypoints 实测只支持「地名/POI 关键词 + 逗号分隔」，不支持坐标
+    （传坐标会被当搜索词模糊匹配到无关 POI）。优先用公司名（去括号后缀），
+    回退地址。
+    """
+    name = re.sub(r"[（(].*?[)）]", "", c.get("name", "")).strip()
+    if name:
+        return name
+    return (c.get("address") or "").strip()
 
 
 def build_route_args(route_plan: dict, start: Optional[dict] = None) -> List[str]:
@@ -64,7 +81,7 @@ def build_route_args(route_plan: dict, start: Optional[dict] = None) -> List[str
     args += ["--to", _fmt_loc(last["location"]),
              "--to-name", last.get("name", "终点")]
     if middle:
-        args += ["--waypoints", "+".join(_fmt_loc(c["location"]) for c in middle)]
+        args += ["--waypoints", ",".join(_wp_term(c) for c in middle)]
     return args
 
 
