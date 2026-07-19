@@ -335,10 +335,16 @@ Verified speed: 3 real-world tests, average 16 minutes.
 ### 前置：安装 amap-gui + 申请高德 key
 
 1. `npm install -g @amap-lbs/amap-gui`（需 Node.js）
-2. 注册高德开放平台 + **个人认证**（未认证 API 配额 = 0）→ https://lbs.amap.com/dev/id/
-3. 控制台创建应用 → 申请 **Web端(JS API)** key + 安全密钥
-4. 配环境变量：`AMAP_KEY` / `AMAP_SECURITY_KEY`
-5. `amap-gui start` 启动本地地图容器（route/markers 模式必需；wia-csv 不需要）
+2. 一条命令配置 key（**推荐，引导式向导**）：
+   ```bash
+   python3 scripts/setup_amap.py
+   ```
+   自动开浏览器到高德控制台 → 引导你申请 **Web端(JS API)** key + 安全密钥 → 粘贴回终端 → 写入 `.env`（被 gitignore 忽略，不入库）→ 轻量验证。需先完成个人认证（未认证配额 = 0）。
+   - 非交互（CI/脚本）：`python3 scripts/setup_amap.py --key KEY --secret SECRET`
+   - 查现状：`python3 scripts/setup_amap.py --check`
+3. `amap-gui start` 启动本地地图容器（route/markers 模式必需；wia-csv 不需要）
+
+> 高德 key 是**开发者凭证**（非用户 OAuth），必须本人申请——这是地图 API 行业惯例（同 OpenAI key）。setup 向导把申请摩擦降到一条命令，但无法做到"扫码自动授权"。
 
 ### 流程（电脑规划 + 手机外勤两条腿）
 
