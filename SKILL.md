@@ -62,11 +62,43 @@ Orchestrate end-to-end research of a company's organizational structure for B2B 
 | Decision temperature | LLM synthesis | Score 1-10 per person, recommend approach |
 | Social relationships | **`social-network-mapper`** | Mutual follows, interactions, graph visualization |
 | Org chart | Diagram tools | Visual org chart from hierarchy data |
-| Battle card generation | LLM synthesis | One-pager sales battle card + power map |
+| Battle card generation | `render_battlecard.py`, LLM synthesis | One-pager sales battle card + power map |
+| IT system detection | **`detect_it_systems.py`**（本 skill 自带） | 自动检出 ERP/MES/MOM/WMS/SCADA/QMS/OA + 集成机会 |
+| Power map | **`render_powermap.py`**（本 skill 自带） | Mermaid 四色组织图 + ASCII 兜底 |
+
+---
+
+## Built-in Scripts（本 skill 自带，优先调用）
+
+`scripts/` 下自带 4 个 Python 脚本——**机械活交给脚本，判断交给 LLM**。研究过程中优先调用，保证一致性、可追溯、可 diff。纯标准库，零第三方依赖。
+
+### `case_schema.py` — 数据契约（被其他脚本共享）
+所有中间结果（公司/部门/人员/系统/温度/信源）落到统一的 `Case` 结构。每个 phase 往 Case 里 append 一类数据，最后由 render 脚本统一读取渲染。无需命令行调用，是数据形状约定。
+
+### `detect_it_systems.py` — IT 系统环境检测
+把招聘 JD / 新闻 / 招标拼接文本喂进去，自动检出 ERP/MES/MOM/WMS/WCS/SCADA/QMS/OA/PLM/BI，每条带 confidence / 原文 evidence / integration_opportunity。
+```bash
+python3 scripts/detect_it_systems.py --input raw_text.txt --output systems.json
+# 输出可直接作为 Case.it_systems
+```
+
+### `render_battlecard.py` — 销售作战卡渲染
+读 Case + extras（LLM 填的痛点/接触建议/风险/证明材料），输出固定版式作战卡 markdown。
+```bash
+python3 scripts/render_battlecard.py --case case.json --extras extras.json --date 2026-07-18 --output battlecard.md
+```
+
+### `render_powermap.py` — 权力地图渲染
+读人员 + 汇报边 + 温度，输出 Mermaid（D/T/B/U 四色，可渲染成图）+ ASCII 兜底。
+```bash
+python3 scripts/render_powermap.py --people people.json --edges edges.json --company "双环传动" --format both --output powermap.md
+```
 
 ---
 
 ## Research SOP
+
+> **数据契约**：研究过程所有中间结果落到 `scripts/case_schema.py` 的 `Case` 结构（company / departments / people / it_systems / sources）。每个 phase 往 Case 里 append 一类数据，case.json 可增量保存、断点续跑，最后由 render 脚本统一渲染。
 
 ### Phase 1: Clarify Scope
 
@@ -128,6 +160,11 @@ Detection methods:
 1. Search job postings for keywords: "熟悉用友", "金蝶运维", "U8 开发", "SAP"
 2. Search tender announcements for recent IT procurement
 3. Check tech blogs (CSDN/知乎) for employees' system integration posts
+4. **自动检测（优先）**：把上面搜集到的 JD/新闻/招标文本拼成一个文件，调用脚本一次性检出：
+   ```bash
+   python3 scripts/detect_it_systems.py --input collected.txt --output systems.json
+   ```
+   输出含 type/name/confidence/evidence/integration_opportunity，直接作为 Phase 8 的 Case.it_systems。hedging 词（"待确认/推测"）自动降低置信度，互斥业务系统（如 D-MOM + MOM）自动合并去重。
 
 ### Phase 4: Employee Discovery by Department
 
@@ -199,6 +236,12 @@ Solid line = confirmed reporting | Dashed = inferred
 Color depth = decision temperature (dark=positive, light=conservative)
 ```
 
+**自动渲染（优先）**：不必手画上面的 ASCII 框，把人员、汇报边、决策温度交给脚本生成 Mermaid + ASCII：
+```bash
+python3 scripts/render_powermap.py --people people.json --edges edges.json --company "[Company]" --format both --output powermap.md
+```
+people.json 每项 `{name, title, decision_role, decision_temperature}`；edges.json 为 `[[上级, 下属], ...]`。Mermaid 输出在支持 Mermaid 的环境直接渲染成四色组织图，ASCII 为兜底。
+
 ### Phase 8: Synthesis & Report
 
 Output structure:
@@ -212,6 +255,12 @@ Output structure:
 8. **Sources and limitations** (with confidence levels)
 
 Quality: cite sources, note confidence [HIGH/MEDIUM/LOW], state gaps.
+
+**自动渲染作战卡与权力地图（优先）**：第 6、7 项输出直接调用脚本生成，不必手填模板：
+```bash
+python3 scripts/render_battlecard.py --case case.json --extras extras.json --date 2026-07-18 --output battlecard.md
+python3 scripts/render_powermap.py --people people.json --edges edges.json --company "[Company]" --output powermap.md
+```
 
 ---
 
@@ -238,6 +287,8 @@ Quality: cite sources, note confidence [HIGH/MEDIUM/LOW], state gaps.
 │  - Opening line: [One sentence]                           │
 └─────────────────────────────────────────────────────────┘
 ```
+
+> 上面的模板是**字段说明**。实际产出优先调用 `render_battlecard.py` 自动渲染（保证版式一致、字段不丢），仅在无法调用脚本时才按此模板手填。
 
 ---
 
